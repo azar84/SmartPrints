@@ -1,0 +1,5 @@
+# Temporal Development Configuration
+# This file is required for Temporal server startup
+system.forceSearchAttributesCacheRefreshOnRead:
+  - value: true
+    constraints: {}

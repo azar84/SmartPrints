@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: smartprints-service-account
+  namespace: smartprints
+  labels:
+    app.kubernetes.io/name: smartprints-service-account
+    app.kubernetes.io/part-of: smartprints
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: smartprints
+  name: smartprints-role
+rules:
+- apiGroups: [""]
+  resources: ["configmaps", "secrets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: smartprints-role-binding
+  namespace: smartprints
+subjects:
+- kind: ServiceAccount
+  name: smartprints-service-account
+  namespace: smartprints
+roleRef:
+  kind: Role
+  name: smartprints-role
+  apiGroup: rbac.authorization.k8s.io

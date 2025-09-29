@@ -1,0 +1,129 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: smartprints
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: smartprints
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    
+    rule_files:
+      - "/etc/prometheus/rules/*.yml"
+    
+    scrape_configs:
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['localhost:9090']
+      
+      - job_name: 'smartprints-api-gateway'
+        static_configs:
+          - targets: ['api-gateway-service:8000']
+        metrics_path: '/metrics'
+        scrape_interval: 10s
+      
+      - job_name: 'smartprints-agents'
+        static_configs:
+          - targets: ['a1-zoning-service:80']
+        metrics_path: '/metrics'
+        scrape_interval: 10s
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: agent_id
+            regex: 'a1-zoning-service:80'
+            replacement: 'A1-Zoning'
+      
+      - job_name: 'kubernetes-pods'
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names:
+                - smartprints
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - action: labelmap
+            regex: __meta_kubernetes_pod_label_(.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            action: replace
+            target_label: kubernetes_namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            action: replace
+            target_label: kubernetes_pod_name
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: smartprints
+  labels:
+    app.kubernetes.io/name: prometheus-rules
+    app.kubernetes.io/part-of: smartprints
+data:
+  smartprints-alerts.yml: |
+    groups:
+      - name: smartprints-alerts
+        rules:
+          - alert: A1ZoningAgentDown
+            expr: up{job="smartprints-agents"} == 0
+            for: 1m
+            labels:
+              severity: critical
+              agent: "A1-Zoning"
+            annotations:
+              summary: "A1-Zoning Agent is down"
+              description: "A1-Zoning Agent has been down for more than 1 minute"
+          
+          - alert: A1ZoningHighMemoryUsage
+            expr: container_memory_usage_bytes{pod=~"a1-zoning-agent-.*"} > 1.5e9
+            for: 2m
+            labels:
+              severity: warning
+              agent: "A1-Zoning"
+            annotations:
+              summary: "A1-Zoning Agent high memory usage"
+              description: "A1-Zoning Agent memory usage is above 1.5GB for more than 2 minutes"
+          
+          - alert: A1ZoningHighCPUUsage
+            expr: rate(container_cpu_usage_seconds_total{pod=~"a1-zoning-agent-.*"}[5m]) > 0.8
+            for: 3m
+            labels:
+              severity: warning
+              agent: "A1-Zoning"
+            annotations:
+              summary: "A1-Zoning Agent high CPU usage"
+              description: "A1-Zoning Agent CPU usage is above 80% for more than 3 minutes"
+          
+          - alert: A1ZoningSlowResponse
+            expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="smartprints-agents"}[5m])) > 2
+            for: 5m
+            labels:
+              severity: warning
+              agent: "A1-Zoning"
+            annotations:
+              summary: "A1-Zoning Agent slow response time"
+              description: "95th percentile response time is above 2 seconds for more than 5 minutes"
+          
+          - alert: A1ZoningLowThroughput
+            expr: rate(http_requests_total{job="smartprints-agents"}[5m]) < 10
+            for: 10m
+            labels:
+              severity: warning
+              agent: "A1-Zoning"
+            annotations:
+              summary: "A1-Zoning Agent low throughput"
+              description: "Request rate is below 10 requests per minute for more than 10 minutes"

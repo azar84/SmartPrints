@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: a1-zoning-agent
+  namespace: smartprints
+  labels:
+    app: a1-zoning-agent
+    component: agent
+    agent-id: A1-Zoning
+    app.kubernetes.io/name: a1-zoning-agent
+    app.kubernetes.io/part-of: smartprints
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: a1-zoning-agent
+  template:
+    metadata:
+      labels:
+        app: a1-zoning-agent
+        component: agent
+        agent-id: A1-Zoning
+        app.kubernetes.io/name: a1-zoning-agent
+        app.kubernetes.io/part-of: smartprints
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: smartprints-service-account
+      containers:
+      - name: a1-zoning-agent
+        image: smartprints/a1-zoning-agent:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8001
+          name: http
+          protocol: TCP
+        env:
+        - name: ENVIRONMENT
+          value: "production"
+        - name: AGENT_ID
+          value: "A1-Zoning"
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: smartprints-secrets
+              key: database-url
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: smartprints-secrets
+              key: redis-url
+        - name: TEMPORAL_HOST
+          value: "temporal.smartprints.svc.cluster.local:7233"
+        - name: TEMPORAL_NAMESPACE
+          value: "smartprints"
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: smartprints-secrets
+              key: openai-api-key
+        - name: ANTHROPIC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: smartprints-secrets
+              key: anthropic-api-key
+        - name: QDRANT_URL
+          value: "http://qdrant.smartprints.svc.cluster.local:6333"
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: config-volume
+          mountPath: /app/config
+          readOnly: true
+        - name: temp-storage
+          mountPath: /tmp
+      volumes:
+      - name: config-volume
+        configMap:
+          name: a1-zoning-config
+      - name: temp-storage
+        emptyDir:
+          sizeLimit: 1Gi
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: a1-zoning-service
+  namespace: smartprints
+  labels:
+    app: a1-zoning-agent
+    agent-id: A1-Zoning
+    app.kubernetes.io/name: a1-zoning-agent
+    app.kubernetes.io/part-of: smartprints
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 8001
+    protocol: TCP
+    name: http
+  selector:
+    app: a1-zoning-agent
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: a1-zoning-hpa
+  namespace: smartprints
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: a1-zoning-agent
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80

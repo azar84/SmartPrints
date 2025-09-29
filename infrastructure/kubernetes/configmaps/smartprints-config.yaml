@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: a1-zoning-config
+  namespace: smartprints
+  labels:
+    app.kubernetes.io/name: a1-zoning-config
+    app.kubernetes.io/part-of: smartprints
+data:
+  # Agent Configuration
+  agent-config.yaml: |
+    agent:
+      id: "A1-Zoning"
+      name: "Zoning Analysis Agent"
+      version: "1.0.0"
+      environment: "production"
+    
+    # Performance Settings
+    performance:
+      max_processing_time: 2.0  # seconds
+      max_memory_usage: 512     # MB
+      target_throughput: 100     # requests/minute
+    
+    # Zoning Analysis Settings
+    zoning:
+      max_coverage_percentage: 40.0
+      min_lot_size: 25.0  # feet
+      max_lot_size: 200.0 # feet
+      default_setback: 5.0 # feet
+    
+    # Logging Configuration
+    logging:
+      level: "INFO"
+      format: "json"
+      enable_metrics: true
+    
+    # Health Check Settings
+    health:
+      check_interval: 30  # seconds
+      timeout: 5          # seconds
+      failure_threshold: 3
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smartprints-global-config
+  namespace: smartprints
+  labels:
+    app.kubernetes.io/name: smartprints-global-config
+    app.kubernetes.io/part-of: smartprints
+data:
+  # Global Application Settings
+  app-config.yaml: |
+    application:
+      name: "SmartPrints"
+      version: "1.0.0"
+      environment: "production"
+    
+    # Database Configuration
+    database:
+      pool_size: 10
+      max_overflow: 20
+      pool_timeout: 30
+      pool_recycle: 3600
+    
+    # Redis Configuration
+    redis:
+      max_connections: 20
+      socket_timeout: 5
+      socket_connect_timeout: 5
+    
+    # Monitoring Configuration
+    monitoring:
+      metrics_enabled: true
+      health_check_enabled: true
+      prometheus_scrape: true
+      grafana_dashboard: true
+    
+    # Security Configuration
+    security:
+      cors_enabled: true
+      rate_limiting_enabled: true
+      max_requests_per_minute: 1000
